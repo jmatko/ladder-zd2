@@ -1,0 +1,31 @@
+{
+  "name": "Ladder",
+  "filename": "XXLAD2",
+  "id": "07001020",
+  "version": "1.00",
+  "display": "LADDER",
+  "badge": "SH",
+  "description": "4-stage transistor-ladder low-pass with resonant feedback",
+  "dspload": 14,
+  "kernel": "ladder.c",
+  "state_bytes": 48,
+  "scaffold": "cleanroom",
+  "kernel_section": "text",
+  "allow_stack": true,
+  "opt_for_space": null,
+  "opt_level": 2,
+  "params": [
+    {
+      "name": "Cutoff",
+      "max": 100,
+      "default": 80,
+      "explanation": "Low-pass cutoff frequency, 20 Hz (0) to 8 kHz (100), log scale with a compressed low end for fine control. Assign the expression pedal to this knob to sweep it."
+    },
+    {
+      "name": "Res",
+      "max": 100,
+      "default": 30,
+      "explanation": "Resonance (feedback). Higher = a peak at the cutoff that can self-oscillate into a sine, the classic ladder sound."
+    }
+  ]
+}

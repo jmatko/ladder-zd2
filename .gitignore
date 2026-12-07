@@ -1,0 +1,16 @@
+# The stomphacks checkout + TI compiler are NOT in this repo (fetch them
+# separately, see README). Ignore them if placed here.
+/stomphacks/
+/ti-cgt-c6000/
+
+# Build artifacts
+__pycache__/
+*.pyc
+.venv/
+
+# Local dumps / scratch
+dump/
+*.log
+
+# local symlink to the external stomphacks checkout (not part of this repo)
+/stomphacks
