@@ -41,7 +41,9 @@ assert len(HDR_BLOCK) == 73
 FONT = {'T':["111","010","010","010","010"],'R':["110","101","110","101","101"],
         'V':["101","101","101","101","010"],'L':["100","100","100","100","111"],
         'F':["111","100","110","100","100"],'W':["101","101","101","111","101"],
-        'A':["010","101","111","101","101"],'H':["101","101","111","101","101"]}
+        'A':["010","101","111","101","101"],'H':["101","101","111","101","101"],
+        'D':["110","101","101","101","110"],'E':["111","100","110","100","111"],
+        'B':["110","101","110","101","110"]}
 
 def make_icon_bmp(label="TRVL"):
     """23x30 1bpp BMP in the stock style: rounded body outline + label."""
@@ -63,7 +65,9 @@ def make_icon_bmp(label="TRVL"):
         x += 4
     stride = 4
     pix = bytearray()
-    for y in range(H-1,-1,-1):              # bottom-up rows
+    # G3Xn renders the ICON top-down (stored row 0 = display top), matching every
+    # stock G3Xn icon.  Write rows top-down; do NOT reverse.
+    for y in range(H):
         row = bytearray(stride)
         for xx in range(W):
             if not px[y][xx]: row[xx//8] |= 0x80 >> (xx%8)   # palette: 0=black, 1=white
