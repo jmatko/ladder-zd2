@@ -25,17 +25,19 @@ STAGES = 4
 FC_MIN = 20.0          # Hz floor
 FC_MAX = 8000.0        # Hz ceiling for the knob
 RES_MAX = 5.0          # resonance knob 0..RES_MAX
+FB_MAX = 10.0          # max feedback gain (tall peak + self-oscillation at top)
 TANH_LIM = 3.0         # saturation range (tanh(3) ~ 0.995)
 
 
 def pole_coeff(fc: float, fs: float = FS) -> float:
     """Per-stage one-pole decay pole from the cutoff.
 
-    Reference tan-warp: w = (fc * 2/pi) / fs, g = 1 - 2*w is the per-sample
-    increment; the stage pole is p = 1 - g = 2*w.  Clamped into a stable range.
+    True one-pole low-pass pole p = exp(-2*pi*fc/fs). At fc=20 Hz p ~ 0.997
+    (a deep, slow filter); at fc=8 kHz p ~ 0.32 (a bright, fast filter). The
+    pole tracks the cutoff so the sweep is audible across the whole range --
+    the correct musical cutoff law. Clamped into a stable range.
     """
-    w = (fc * (2.0 / math.pi)) / fs
-    p = 2.0 * w
+    p = math.exp(-2.0 * math.pi * fc / fs)
     if p < 0.0:
         p = 0.0
     if p > 0.999999:
@@ -44,29 +46,37 @@ def pole_coeff(fc: float, fs: float = FS) -> float:
 
 
 def feedback(res: float) -> float:
-    """Feedback gain from the resonance knob: fb = 0.5*res + 1.0, res in [0,5]."""
-    r = max(0.0, min(RES_MAX, res))
-    return 0.5 * r + 1.0
+    """Feedback gain from the resonance knob: fb = (FB_MAX-1)*res + 1.0.
+    res in [0, RES_MAX] maps to fb in [1, FB_MAX]. Stronger feedback = a taller
+    resonant peak at the cutoff and, near the top, sine-like self-oscillation."""
+    r = max(0.0, min(RES_MAX, res)) / RES_MAX
+    return (FB_MAX - 1.0) * r + 1.0
 
 
 class Ladder:
-    def __init__(self, fc: float = 1000.0, res: float = 1.0):
+    def __init__(self, fc: float = 1000.0, res: float = 1.0,
+                 drive: float = 0.0, mix: float = 1.0):
         self.s = [0.0] * STAGES
         self.fc_smooth = fc
-        self.set_coeffs(fc, res)
+        self.set_coeffs(fc, res, drive, mix)
 
-    def set_coeffs(self, fc: float, res: float):
+    def set_coeffs(self, fc: float, res: float, drive: float = 0.0,
+                   mix: float = 1.0):
         self.p = pole_coeff(fc)
         self.fb = feedback(res)
+        self.drive = 1.0 + 7.0 * drive   # 1..8 input gain
+        self.mix = mix                   # 0..1 dry/wet
 
     def step(self, x: float) -> float:
-        # global negative feedback: input minus fb * last-stage output
-        v = x - self.fb * self.s[STAGES - 1]
+        dry = x
+        # global negative feedback: driven input minus fb * last-stage output
+        v = dry * self.drive - self.fb * self.s[STAGES - 1]
         for i in range(STAGES):
             v = math.tanh(v)                                    # saturation
             self.s[i] = self.p * self.s[i] + (1.0 - self.p) * v  # one-pole
             v = self.s[i]                                       # -> next stage
-        return self.s[STAGES - 1]
+        wet = self.s[STAGES - 1]
+        return dry * (1.0 - self.mix) + wet * self.mix          # dry/wet blend
 
 
 def measure_gain(fc, res, test_fc, n=20000):

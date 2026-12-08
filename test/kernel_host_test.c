@@ -31,11 +31,15 @@ static int failures = 0;
 
 static void reset(float *coeff, float *state, float *bus,
                   void **instance, void **ctx, float fade,
-                  float cut, float res)
+                  float cut, float res, float drv, float mix)
 {
     coeff[0] = fade;
     coeff[SH_PARAM_CUTOFF] = cut;
     coeff[SH_PARAM_RES]    = res;
+    coeff[SH_PARAM_DRIVE]  = drv;
+    coeff[SH_PARAM_MIX]    = mix;
+    coeff[SH_PARAM_TONE]   = 0.5f;   /* flat */
+    coeff[SH_PARAM_LEVEL]  = 0.5f;   /* unity */
     for (int i = 0; i < 16; i++) state[i] = 0.0f;
     ((unsigned int *)state)[SH_STATE_GUARD_WORD] = SH_STATE_GUARD;
     void *inst[3] = { 0, coeff, state };
@@ -58,9 +62,9 @@ static void feed_tone(float *bus, float freq, long sample)
  * steady-state RMS of channel A (measured over the last half). */
 static float rms_at(float freq, float cut, float res, int nblocks)
 {
-    float coeff[9], state[16], bus[32];
+    float coeff[11], state[16], bus[32];
     void *instance[3], *ctx[9];
-    reset(coeff, state, bus, instance, ctx, 1.0f, cut, res);
+    reset(coeff, state, bus, instance, ctx, 1.0f, cut, res, 0.0f, 1.0f);
     long sample = 0;
     double acc = 0.0; int n = 0;
     for (int blk = 0; blk < nblocks; blk++) {
@@ -75,9 +79,36 @@ static float rms_at(float freq, float cut, float res, int nblocks)
     return n ? sqrtf((float)(acc / n)) : 0.0f;
 }
 
+/* Same as rms_at but with an explicit input amplitude. Used by the resonance
+ * test, which measures at a modest level where the tanh ladder has not yet
+ * saturated (the resonant peak is strongest there). */
+static float rms_at_amp(float freq, float cut, float res, int nblocks, float amp)
+{
+    float coeff[11], state[16], bus[32];
+    void *instance[3], *ctx[9];
+    reset(coeff, state, bus, instance, ctx, 1.0f, cut, res, 0.0f, 1.0f);
+    long sample = 0;
+    double acc = 0.0; int n = 0;
+    for (int blk = 0; blk < nblocks; blk++) {
+        for (int i = 0; i < SH_FRAMES; i++) {
+            double t = (double)(sample + i) / SH_SAMPLE_RATE;
+            float s = amp * (float)sin(2.0 * M_PI * freq * t);
+            bus[i] = s; bus[i + SH_CH_B_OFFSET] = s;
+        }
+        sample += SH_FRAMES;
+        Fx_SFX_Ladder(instance, ctx);
+        if (blk > nblocks / 2) {
+            float s = 0.0f;
+            for (int i = 0; i < SH_FRAMES; i++) s += bus[i] * bus[i];
+            acc += s / SH_FRAMES; n++;
+        }
+    }
+    return n ? sqrtf((float)(acc / n)) : 0.0f;
+}
+
 int main(void)
 {
-    float coeff[9] = {0};
+    float coeff[11] = {0};
     float state[16];
     float bus[32];
     void *instance[3], *ctx[9];
@@ -86,7 +117,7 @@ int main(void)
     {
         long sample = 0;
         float maxdiff = 0.0f; int nan = 0;
-        reset(coeff, state, bus, instance, ctx, 0.0f, 0.5f, 0.25f);
+        reset(coeff, state, bus, instance, ctx, 0.0f, 0.5f, 0.25f, 0.0f, 1.0f);
         for (int blk = 0; blk < 1000; blk++) {
             feed_tone(bus, 440.0f, sample); sample += SH_FRAMES;
             Fx_SFX_Ladder(instance, ctx);
@@ -109,7 +140,7 @@ int main(void)
     {
         long sample = 0;
         float peak = 0.0f; int nan = 0;
-        reset(coeff, state, bus, instance, ctx, 1.0f, 0.8f, 0.3f);
+        reset(coeff, state, bus, instance, ctx, 1.0f, 0.8f, 0.3f, 0.0f, 1.0f);
         for (int blk = 0; blk < 4000; blk++) {
             feed_tone(bus, 440.0f, sample); sample += SH_FRAMES;
             Fx_SFX_Ladder(instance, ctx);
@@ -129,7 +160,7 @@ int main(void)
         for (int k = 0; k < 2; k++) {
             long sample = 0;
             float peak = 0.0f; int nan = 0;
-            reset(coeff, state, bus, instance, ctx, 1.0f, cuts[k], 1.0f);
+            reset(coeff, state, bus, instance, ctx, 1.0f, cuts[k], 1.0f, 0.0f, 1.0f);
             for (int blk = 0; blk < 10000; blk++) {
                 feed_tone(bus, 100.0f, sample); sample += SH_FRAMES;
                 Fx_SFX_Ladder(instance, ctx);
@@ -171,18 +202,90 @@ int main(void)
 
     printf("== 5. resonance: tone near cutoff boosted at high Res ==\n");
     {
-        /* cut=0.5 -> fc ~ 376 Hz. A tone at the cutoff should be louder at
-         * high resonance than at Res=0 (the resonant peak). */
-        float r0 = rms_at(376.0f, 0.5f, 0.0f, 3000);
-        float r1 = rms_at(376.0f, 0.5f, 1.0f, 3000);
-        printf("  rms @376 res=0: %.3f, res=1: %.3f\n", r0, r1);
+        /* The cutoff knob uses a quadratic pre-warp, so fc(0.6088) ~ 376 Hz.
+         * A tone at the cutoff should be louder at high resonance than at
+         * Res=0 (the resonant peak). Measured at a modest amplitude where the
+         * tanh ladder has not yet saturated, so the peak is at full strength. */
+        float r0 = rms_at_amp(376.0f, 0.6088f, 0.0f, 3000, 0.2f);
+        float r1 = rms_at_amp(376.0f, 0.6088f, 1.0f, 3000, 0.2f);
+        printf("  rms @376 (fc~376) res=0: %.3f, res=1: %.3f\n", r0, r1);
         CHECK(r1 > 1.5f * r0, "resonance peak audible at high Res");
     }
 
-    printf("== 6. silent input: output stays exactly zero (no self-oscillation) ==\n");
+    printf("== 6. cutoff sweep: low cutoff attenuates a high tone ==\n");
+    {
+        /* With the true pole law p=exp(-2*pi*fc/fs), a LOW cutoff must
+         * strongly attenuate a high test tone, and the attenuation must grow
+         * as the cutoff is lowered. This is the musical behavior the old
+         * tan-warp pole law (near pass-through everywhere) could not do. */
+        float r_hi_cut = rms_at(4000.0f, 1.0f, 0.0f, 3000);   /* fc ~ 8 kHz */
+        float r_lo_cut = rms_at(4000.0f, 0.1f, 0.0f, 3000);   /* fc ~ 90 Hz  */
+        printf("  rms @4kHz cut=100%%: %.4f, cut=10%%: %.4f\n", r_hi_cut, r_lo_cut);
+        CHECK(r_lo_cut < 0.5f * r_hi_cut,
+              "low cutoff strongly attenuates a high tone (real filter)");
+    }
+
+    printf("== 7. drive: more drive -> more output level ==\n");
+    {
+        /* Drive is input gain into the saturating ladder. At a moderate cutoff
+         * a higher drive must produce a louder (saturated) output. */
+        float coeff[11], state[16], bus[32];
+        void *instance[3], *ctx[9];
+        long sample = 0;
+        float peak_lo = 0.0f, peak_hi = 0.0f;
+        /* drive = 0 */
+        reset(coeff, state, bus, instance, ctx, 1.0f, 0.6f, 0.5f, 0.0f, 1.0f);
+        for (int blk = 0; blk < 3000; blk++) {
+            feed_tone(bus, 440.0f, sample); sample += SH_FRAMES;
+            Fx_SFX_Ladder(instance, ctx);
+            for (int i = 0; i < SH_FRAMES; i++)
+                if (fabsf(bus[i]) > peak_lo) peak_lo = fabsf(bus[i]);
+        }
+        sample = 0;
+        /* drive = max */
+        reset(coeff, state, bus, instance, ctx, 1.0f, 0.6f, 0.5f, 1.0f, 1.0f);
+        for (int blk = 0; blk < 3000; blk++) {
+            feed_tone(bus, 440.0f, sample); sample += SH_FRAMES;
+            Fx_SFX_Ladder(instance, ctx);
+            for (int i = 0; i < SH_FRAMES; i++)
+                if (fabsf(bus[i]) > peak_hi) peak_hi = fabsf(bus[i]);
+        }
+        printf("  peak @440 drive=0: %.3f, drive=100: %.3f\n", peak_lo, peak_hi);
+        CHECK(peak_hi > peak_lo, "higher drive -> louder output");
+        CHECK(peak_hi < 8.0f, "driven output still bounded");
+    }
+
+    printf("== 8. mix: dry/wet blend behaves ==\n");
+    {
+        /* mix=0 -> dry passthrough; mix=100 -> fully filtered. With a low
+         * cutoff a high tone is attenuated, so mix=0 must be louder than
+         * mix=100 at the same cutoff. */
+        float r_mix0   = rms_at(4000.0f, 0.2f, 0.0f, 3000);  /* mix=1.0 (full wet) */
+        float coeff[11], state[16], bus[32];
+        void *instance[3], *ctx[9];
+        /* now with mix=0 (dry) */
+        long sample = 0; double acc = 0.0; int n = 0;
+        reset(coeff, state, bus, instance, ctx, 1.0f, 0.2f, 0.0f, 0.0f, 0.0f);
+        for (int blk = 0; blk < 3000; blk++) {
+            feed_tone(bus, 4000.0f, sample); sample += SH_FRAMES;
+            Fx_SFX_Ladder(instance, ctx);
+            if (blk > 1500) {
+                float s = 0.0f;
+                for (int i = 0; i < SH_FRAMES; i++) s += bus[i] * bus[i];
+                acc += s / SH_FRAMES; n++;
+            }
+        }
+        float r_mix0_dry = n ? sqrtf((float)(acc / n)) : 0.0f;
+        printf("  rms @4kHz cut=20%%: mix=0(dry) %.4f, mix=100(wet) %.4f\n",
+               r_mix0_dry, r_mix0);
+        CHECK(r_mix0_dry > r_mix0, "mix=0 (dry) louder than mix=100 (wet) at low cutoff");
+        CHECK(r_mix0_dry > 0.3f, "mix=0 passes the dry signal");
+    }
+
+    printf("== 9. silent input: output stays exactly zero (no self-oscillation) ==\n");
     {
         int nonzero = 0; float peak = 0.0f;
-        reset(coeff, state, bus, instance, ctx, 1.0f, 0.5f, 1.0f);
+        reset(coeff, state, bus, instance, ctx, 1.0f, 0.5f, 1.0f, 0.0f, 1.0f);
         for (int blk = 0; blk < 100000; blk++) {
             for (int i = 0; i < 2 * SH_FRAMES; i++) bus[i] = 0.0f;
             Fx_SFX_Ladder(instance, ctx);
@@ -195,12 +298,12 @@ int main(void)
         CHECK(peak == 0.0f, "no ringing from silence at max resonance");
     }
 
-    printf("== 7. guard mismatch: kernel fails closed to silence ==\n");
+    printf("== 10. guard mismatch: kernel fails closed to silence ==\n");
     {
         int nonzero = 0;
-        float coeff2[9] = {0}; float state2[16]; float bus2[32];
+        float coeff2[11] = {0}; float state2[16]; float bus2[32];
         void *inst2[3], *ctx2[9];
-        reset(coeff2, state2, bus2, inst2, ctx2, 1.0f, 0.5f, 0.5f);
+        reset(coeff2, state2, bus2, inst2, ctx2, 1.0f, 0.5f, 0.5f, 0.0f, 1.0f);
         /* corrupt the guard word */
         ((unsigned int *)state2)[SH_STATE_GUARD_WORD] = 0xDEADBEEFu;
         for (int blk = 0; blk < 1000; blk++) {

@@ -27,6 +27,30 @@
       "max": 100,
       "default": 30,
       "explanation": "Resonance (feedback). Higher = a peak at the cutoff that can self-oscillate into a sine, the classic ladder sound."
+    },
+    {
+      "name": "Drive",
+      "max": 100,
+      "default": 0,
+      "explanation": "Input gain into the ladder. Higher = more saturation and overdrive from the ladder's soft-clipping stages."
+    },
+    {
+      "name": "Mix",
+      "max": 100,
+      "default": 100,
+      "explanation": "Dry/wet blend. 0 = clean signal only, 100 = fully filtered. Use a partial mix for parallel (blend) filter tone."
+    },
+    {
+      "name": "Tone",
+      "max": 100,
+      "default": 50,
+      "explanation": "Voicing tilt on the filtered signal. Below 50 = darker/muffled, above 50 = brighter/glassy. 50 = flat."
+    },
+    {
+      "name": "Level",
+      "max": 100,
+      "default": 50,
+      "explanation": "Output level trim. 50 = unity (matches bypass); lower or higher to sit in the mix."
     }
   ]
 }
