@@ -23,7 +23,7 @@ and the ladder can be driven into a sine-like self-oscillation.
 
 ```
 effect/     ladder.c (C6000 kernel) + manifest.msplus.json / manifest.g3xn.json
-files/      built deliverables: files/g3xn/XXLAD2.ZD2 (+.ZIC), files/msplus/XXLAD2.ZD2 (+.ZIC)
+files/      built deliverables: files/g3xn/XXLAD2.ZD2, files/msplus/XXLAD2.ZD2 (+.ZIC)
 build.sh        builds both targets with the stomphacks toolchain
 test/       kernel_host_test.c (host-side DSP regression) + run_kernel_test.sh
 notes/      design notes (00 overview → DSP + coefficient derivation)
@@ -53,9 +53,12 @@ Outputs: `files/g3xn/XXLAD2.ZD2` (stock G3Xn layout) and
 
 ## Installing on a pedal
 
-Installing an effect is a three-step file operation on the pedal's file
-system (upload `.ZIC`, upload `.ZD2`, then add the effect to
-`FLST_SEQ.ZT2` and re-upload it).
+Installing an effect is a two-step file operation on the pedal's file
+system: upload the `.ZD2`, then add the effect to `FLST_SEQ.ZT2` and
+re-upload it. **No `.ZIC` is needed for the G3Xn** — stock G3Xn effects
+(533/533) carry their icon inside the `.ZD2`'s own `ICON` chunk, and the
+stock G3Xn library ships zero companion `.ZIC` files. (`.ZIC` companions
+belong to the MS Plus family; the `files/msplus/` variant keeps one.)
 
 The companion repo **[jmatko/zoom-zt2-web](https://github.com/jmatko/zoom-zt2-web)**
 contains the WebMIDI implementation of that protocol (the upload/download

@@ -53,7 +53,9 @@ echo "=== building G3Xn variant (manifest.g3xn.json) ==="
 ( cd "$SH" && ZOOM_TI_CGT="$ZOOM_TI_CGT" "$PY" tools/zd2_make_effect.py effects/ladder/manifest.g3xn.json )
 cp "$FX/build/XXLAD2.ZD2" "$REPO/files/XXLAD2_g3xn_raw.ZD2"
 mkdir -p "$REPO/files/g3xn"
-cp "$FX/build/XXLAD2.ZIC" "$REPO/files/g3xn/XXLAD2.ZIC"
+# No .ZIC for the G3Xn target: stock G3Xn effects carry their icon in the
+# ZD2's own ICON chunk (182-B 1-bpp BMP @128); 0/533 stock G3Xn .ZD2 have a
+# companion .ZIC. The MS Plus build above keeps its .ZIC (that family needs it).
 
 echo "=== converting G3Xn variant to stock G3Xn layout (target 0x07, PEDAL 0x0b, BMP icon, INFO, pedal flag) ==="
 # --elf-pedal-flag: set bit 0x40 in the ELF .const row of the first parameter
